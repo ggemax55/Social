@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Work days</title>
-<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Also known as a timesheet, shift log or pay tracker.">
+<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Also known as a timesheet, shift log or pay tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -66,7 +66,11 @@ main .wrap{display:grid;gap:28px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .seg button{min-height:48px;border:1px solid var(--line);background:var(--bg);border-radius:12px;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#bNo[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#1d0d00}
+#bPaid{width:100%;min-height:64px;border-radius:14px;border:2px solid var(--or);background:var(--due);color:var(--orink);font-weight:600;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+#bPaid small{font-size:13px;font-weight:500;opacity:.85}
+#bPaid[aria-pressed=true]{background:var(--paid);border-color:var(--paid);color:light-dark(#0b1a2c,#fff)}
+.mode{margin-bottom:12px}.mode .lab{margin-bottom:6px}
+#modeHint{margin-top:6px}
 input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg)}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .lb{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:0 14px;font-weight:500}
@@ -116,6 +120,7 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
     <h2 id="mtitle"></h2>
     <button type="button" class="ib" id="mNext" aria-label="Next month">›</button>
    </div>
+   <div class="mode"><p class="lab">When I tap a day</p><div class="seg"><button type="button" id="mEdit" aria-pressed="true">Open the day</button><button type="button" id="mPaid" aria-pressed="false">Switch paid / not paid</button></div><p class="hint" id="modeHint" hidden>Tap a worked day to switch it between paid and not paid. Tap an empty day to mark it worked.</p></div>
    <div class="wk"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
    <div id="grid"></div>
    <div class="key"><span><i style="background:var(--paid)"></i>Worked, paid</span><span><i style="background:var(--due);border-color:var(--or)"></i>Worked, not paid yet</span><span><i style="background:var(--card)"></i>Day off</span></div>
@@ -139,7 +144,7 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
     <p class="lab"><label for="amt">Money earned this day</label></p>
     <div class="cur"><input type="number" id="amt" inputmode="decimal" min="0" step="any" placeholder="0"><span class="curl"></span></div>
     <p class="lab" style="margin-top:14px">Did you get the money?</p>
-    <div class="seg"><button type="button" id="bYes" aria-pressed="false">Yes, got it</button><button type="button" id="bNo" aria-pressed="false">Not yet</button></div>
+    <button type="button" id="bPaid" aria-pressed="false"><span id="paidT">Not paid yet</span><small>Tap to switch</small></button>
    </div>
    <div class="row">
     <button type="button" class="lb" id="bUndo" disabled>Undo</button>
@@ -148,7 +153,7 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
    <details>
     <summary class="lab" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Settings</summary>
     <div style="display:grid;gap:12px">
-     <div><p class="lab"><label for="rate">Usual pay for one day (filled in when you mark a day worked)</label></p><input type="number" id="rate" inputmode="decimal" min="0" step="any" placeholder="e.g. 15000"></div>
+     <div><p class="lab"><label for="rate">Usual pay for one day (filled in when you mark a day worked)</label></p><input type="number" id="rate" inputmode="decimal" min="0" step="any" placeholder="25000"></div>
      <div><p class="lab"><label for="curr">Currency</label></p><input type="text" id="curr" maxlength="6" placeholder="AMD"></div>
     </div>
    </details>
@@ -186,8 +191,11 @@ const short=n=>n>=1e6?+(n/1e6).toFixed(1)+'M':n>=1e4?Math.round(n/1000)+'k':n>=1
 const monthName=(y,m)=>new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
 
-let S={days:{},rate:'',cur:'AMD',synced:false,pending:{}};
+const RATE=25000;
+let S={days:{},rate:String(RATE),cur:'AMD',synced:false,pending:{},mode:'edit'};
 try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&typeof j==='object')S={...S,...j}}catch(e){}
+if(!+S.rate)S.rate=String(RATE);
+const rate=()=>+S.rate||RATE;
 const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 
 let V={tab:'month',y:now.getFullYear(),m:now.getMonth(),sel:todayK};
@@ -248,8 +256,11 @@ function renderEd(){
  $('#bO').setAttribute('aria-pressed',r.worked===false);
  $('#money').hidden=!r.worked;
  const a=$('#amt');if(document.activeElement!==a)a.value=r.worked&&+r.amount?r.amount:'';
- $('#bYes').setAttribute('aria-pressed',!!(r.worked&&r.paid));
- $('#bNo').setAttribute('aria-pressed',!!(r.worked&&!r.paid));
+ $('#bPaid').setAttribute('aria-pressed',!!(r.worked&&r.paid));
+ $('#paidT').textContent=r.paid?'Paid':'Not paid yet';
+ $('#mEdit').setAttribute('aria-pressed',S.mode!=='paid');
+ $('#mPaid').setAttribute('aria-pressed',S.mode==='paid');
+ $('#modeHint').hidden=S.mode!=='paid';
  $('#bClear').disabled=!S.days[k];
  for(const el of document.querySelectorAll('.curl'))el.textContent=S.cur;
  const ri=$('#rate'),ci=$('#curr');
@@ -286,17 +297,21 @@ function shiftMonth(n){const dt=new Date(V.y,V.m+n,1);V.y=dt.getFullYear();V.m=d
  const s=parse(V.sel);if(s.getFullYear()!==V.y||s.getMonth()!==V.m)V.sel=V.y===now.getFullYear()&&V.m===now.getMonth()?todayK:key(V.y,V.m,1);render()}
 const payAll=list=>put(list.map(d=>[d.date,{...d,paid:true}]));
 
-$('#grid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;select(b.dataset.k);
+$('#grid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;
+ if(S.mode==='paid'){const r=S.days[k];V.sel=k;if(r?.worked)put([[k,{...r,paid:!r.paid}]]);else if(!r)put([[k,{date:k,worked:true,amount:rate(),paid:false}]]);else render();return}
+ select(k);
  if(matchMedia('(max-width:860px)').matches)$('#editor').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
 $('#mPrev').onclick=()=>shiftMonth(-1);$('#mNext').onclick=()=>shiftMonth(1);
 $('#dPrev').onclick=()=>shiftDay(-1);$('#dNext').onclick=()=>shiftDay(1);
 $('#bToday').onclick=()=>select(todayK);
-$('#bW').onclick=()=>{const k=V.sel,r=S.days[k];if(r?.worked)return;put([[k,{date:k,worked:true,amount:+S.rate||0,paid:false}]]);if(!+S.rate)$('#amt').focus()};
+$('#bW').onclick=()=>{const k=V.sel,r=S.days[k];if(r?.worked)return;put([[k,{date:k,worked:true,amount:rate(),paid:false}]])};
 $('#bO').onclick=()=>{const k=V.sel;if(S.days[k]?.worked===false)return;put([[k,{date:k,worked:false,amount:0,paid:false}]])};
 $('#amt').addEventListener('change',e=>{const k=V.sel,r=S.days[k];if(!r?.worked)return;const v=Math.max(0,+e.target.value||0);if(v!==+r.amount)put([[k,{...r,amount:v}]])});
 $('#amt').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 const setPaid=p=>{const k=V.sel,r=S.days[k];if(r?.worked&&!!r.paid!==p)put([[k,{...r,paid:p}]])};
-$('#bYes').onclick=()=>setPaid(true);$('#bNo').onclick=()=>setPaid(false);
+$('#bPaid').onclick=()=>setPaid(!S.days[V.sel]?.paid);
+const setMode=m=>{S.mode=m;saveLocal();render()};
+$('#mEdit').onclick=()=>setMode('edit');$('#mPaid').onclick=()=>setMode('paid');
 $('#bClear').onclick=()=>{if(S.days[V.sel])put([[V.sel,null]])};
 const doUndo=()=>{const u=undo.pop();if(!u)return;for(const[k,prev]of u)write(k,prev);if(V.tab==='month')select(u[0][0]);else render()};
 $('#bUndo').onclick=doUndo;$('#bUndo2').onclick=doUndo;
@@ -305,7 +320,7 @@ $('#bAllPaid').onclick=()=>payAll(Object.values(S.days).filter(d=>d.worked&&!d.p
 $('#unpaid').addEventListener('click',e=>{const b=e.target.closest('[data-pay]');if(b)payAll([S.days[b.dataset.pay]])});
 $('#months').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const[y,m]=b.dataset.m.split('-').map(Number);V.y=y;V.m=m-1;
  V.sel=y===now.getFullYear()&&m-1===now.getMonth()?todayK:key(y,m-1,1);location.hash='month'});
-$('#rate').addEventListener('change',e=>{S.rate=String(Math.max(0,+e.target.value||0)||'');saveSettings();render()});
+$('#rate').addEventListener('change',e=>{S.rate=String(Math.max(0,+e.target.value||0)||RATE);saveSettings();render()});
 $('#curr').addEventListener('change',e=>{S.cur=e.target.value.trim().slice(0,6)||'AMD';saveSettings();render()});
 
 function route(){V.tab=location.hash==='#total'?'total':'month';render()}
@@ -337,11 +352,11 @@ hot?.ready?hot.ready(start):start(hot?.data);
     live=true;
     const push=S.synced?Object.keys(S.pending):Object.keys(S.days);
     for(const k of push){if(S.days[k]){days[k]=S.days[k];db.doc(path+'/'+k).set(S.days[k]).catch(()=>{})}else if(S.synced&&days[k]){delete days[k];db.doc(path+'/'+k).delete().catch(()=>{})}}
-    if(!set&&(S.rate||S.cur!=='AMD'))db.doc(path+'/settings').set({rate:S.rate,cur:S.cur}).catch(()=>{});
+    if(!set)db.doc(path+'/settings').set({rate:S.rate,cur:S.cur}).catch(()=>{});
     S.synced=true;S.pending={};
    }
    S.days=days;
-   if(set){S.rate=set.rate??S.rate;S.cur=set.cur||S.cur}
+   if(set){S.rate=set.rate||S.rate;S.cur=set.cur||S.cur}
    saveLocal();render();
    status('Synced to your account. Open this page on any device.');
   },()=>{clearTimeout(timer);status('Saved on this device. Sync is unavailable.')});
