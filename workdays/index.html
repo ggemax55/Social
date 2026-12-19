@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4fb3e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work days">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
 <title>Work days</title>
-<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Also known as a timesheet, shift log or pay tracker.">
+<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. A backup can be copied as text and restored. Also known as a timesheet, shift log or pay tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -25,7 +33,9 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid var(--or);outline-offset:2px}
 .band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
-header{background:var(--band);color:var(--bink)}
+header{background:var(--band);color:var(--bink);padding-top:max(clamp(20px,3vw,40px),calc(env(safe-area-inset-top,0px) + 12px))}
+main{padding-bottom:max(clamp(20px,3vw,40px),calc(env(safe-area-inset-bottom,0px) + 20px))}
+textarea{width:100%;min-height:88px;font:14px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit}
 .top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px}
 .tabs{display:flex;background:color-mix(in srgb,var(--bink) 12%,transparent);border-radius:12px;padding:4px}
 .tabs a{min-height:44px;display:flex;align-items:center;padding:0 20px;border-radius:9px;color:inherit;text-decoration:none;font-weight:600}
@@ -155,6 +165,10 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
     <div style="display:grid;gap:12px">
      <div><p class="lab"><label for="rate">Usual pay for one day (filled in when you mark a day worked)</label></p><input type="number" id="rate" inputmode="decimal" min="0" step="any" placeholder="25000"></div>
      <div><p class="lab"><label for="curr">Currency</label></p><input type="text" id="curr" maxlength="6" placeholder="AMD"></div>
+     <div><p class="lab">Backup: copy your data to keep it safe or move it to another phone</p>
+      <div class="row"><button type="button" class="lb" id="bCopy">Copy my data</button><button type="button" class="lb" id="bRestore">Restore from text</button></div>
+      <textarea id="bk" aria-label="Backup text" placeholder="Paste backup text here, then press Restore from text" hidden></textarea>
+      <p class="hint" id="bkMsg" aria-live="polite"></p></div>
     </div>
    </details>
    <p id="status">Saved on this device</p>
@@ -322,6 +336,15 @@ $('#months').addEventListener('click',e=>{const b=e.target.closest('[data-m]');i
  V.sel=y===now.getFullYear()&&m-1===now.getMonth()?todayK:key(y,m-1,1);location.hash='month'});
 $('#rate').addEventListener('change',e=>{S.rate=String(Math.max(0,+e.target.value||0)||RATE);saveSettings();render()});
 $('#curr').addEventListener('change',e=>{S.cur=e.target.value.trim().slice(0,6)||'AMD';saveSettings();render()});
+
+$('#bCopy').onclick=async()=>{const txt=JSON.stringify({days:S.days,rate:S.rate,cur:S.cur});const ta=$('#bk');ta.hidden=false;ta.value=txt;
+ try{await navigator.clipboard.writeText(txt);$('#bkMsg').textContent='Copied. Paste it in Notes or send it to yourself to keep it safe.'}catch(e){ta.select();$('#bkMsg').textContent='Select the text above and copy it.'}};
+$('#bRestore').onclick=()=>{const ta=$('#bk');if(ta.hidden||!ta.value.trim()){ta.hidden=false;ta.value='';ta.focus();$('#bkMsg').textContent='Paste your backup text above, then press Restore from text again.';return}
+ try{const j=JSON.parse(ta.value);if(!j||typeof j.days!=='object')throw 0;const ch=[];
+  for(const[k,r]of Object.entries(j.days))if(isDay(k)&&r&&typeof r==='object')ch.push([k,{date:k,worked:!!r.worked,amount:Math.max(0,+r.amount||0),paid:!!r.paid}]);
+  if(j.rate)S.rate=String(+j.rate||RATE);if(j.cur)S.cur=String(j.cur).slice(0,6);saveSettings();put(ch);ta.value='';ta.hidden=true;$('#bkMsg').textContent=`Restored ${ch.length} ${ch.length===1?"day":"days"}. Undo puts it back.`}
+ catch(e){$('#bkMsg').textContent='That text is not a Work days backup.'}};
+try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname)&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
 function route(){V.tab=location.hash==='#total'?'total':'month';render()}
 addEventListener('hashchange',route);
