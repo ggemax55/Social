@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work days</title>
+<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Also known as a timesheet, shift log or pay tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f0f8);--mute:light-dark(#566479,#97a8bc);
+--band:light-dark(#4fb3e8,#14476b);--bink:light-dark(#10223a,#eef6fc);
+--line:light-dark(#d9e5ee,#1f3550);--card:light-dark(#f1f7fb,#11233a);
+--paid:light-dark(#4fb3e8,#2a7fb5);--due:light-dark(#ffe4cf,#4a2810);--or:#ff7a1a;--orink:light-dark(#b4500a,#ffa767)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,b{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0}
+h2{font-size:22px;line-height:1.15;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:var(--bink)}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px}
+.tabs{display:flex;background:color-mix(in srgb,var(--bink) 12%,transparent);border-radius:12px;padding:4px}
+.tabs a{min-height:44px;display:flex;align-items:center;padding:0 20px;border-radius:9px;color:inherit;text-decoration:none;font-weight:600}
+.tabs a[aria-selected=true]{background:var(--bg);color:var(--ink)}
+#scope{margin:18px 0 8px;font-weight:500;opacity:.85}
+#stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.st{background:color-mix(in srgb,var(--bg) 22%,transparent);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column}
+.st b{font-size:clamp(24px,4vw,38px);line-height:1.05;overflow-wrap:anywhere}
+.st small{font-size:13px;font-weight:600;opacity:.8}
+.st span{font-size:14px;margin-top:4px}
+.st.hot{background:var(--or);color:#1d0d00}
+.bar{height:10px;border-radius:5px;background:color-mix(in srgb,var(--bink) 18%,transparent);margin-top:16px;overflow:hidden}
+#prog{height:100%;background:var(--bink);width:0;transition:width .3s}
+#progt{font-size:14px;margin:6px 0 0}
+@media(max-width:720px){#stats{grid-template-columns:repeat(2,minmax(0,1fr))}.st.hot{grid-column:1/-1}}
+main .wrap{display:grid;gap:28px}
+#vMonth{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start}
+@media(max-width:860px){#vMonth{grid-template-columns:minmax(0,1fr)}}
+.mnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.ib{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;font-size:20px;line-height:1}
+.wk,#grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.wk span{font-size:13px;color:var(--mute);text-align:center;padding-bottom:4px}
+.d{aspect-ratio:1/1.05;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left}
+.d span{font-weight:600;font-size:15px}
+.d em{font-style:normal;font-size:13px;font-weight:600;align-self:stretch;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.d.paid{background:var(--paid);border-color:var(--paid);color:light-dark(#0b1a2c,#fff)}
+.d.due{background:var(--due);border-color:var(--or);color:var(--orink)}
+.d.off{background:var(--card);color:var(--mute)}
+.d.off em{font-weight:500}
+.d.today{box-shadow:inset 0 0 0 2px var(--ink)}
+.d.sel{outline:3px solid var(--ink);outline-offset:1px}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);margin-top:12px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
+.ed{background:var(--card);border-radius:18px;padding:20px;display:grid;gap:16px}
+.edh{display:flex;align-items:center;gap:8px}
+.edh h2{flex:1;text-align:center}
+.lab{font-size:14px;color:var(--mute);margin:0 0 6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{min-height:48px;border:1px solid var(--line);background:var(--bg);border-radius:12px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#bNo[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#1d0d00}
+input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.lb{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:0 14px;font-weight:500}
+.lb:disabled{opacity:.45;cursor:default}
+.lb.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cur{display:flex;align-items:center;gap:8px}.cur span{font-weight:600}
+.hint{font-size:14px;color:var(--mute);margin:0}
+#vTotal{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
+@media(max-width:860px){#vTotal{grid-template-columns:minmax(0,1fr)}}
+.mrow{display:grid;gap:6px;padding:14px 0;border-bottom:1px solid var(--line);width:100%;text-align:left;background:none;border-inline:0;border-top:0}
+.mrow .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mrow .h strong{font-family:Outfit,Inter,sans-serif;font-size:18px;font-weight:600}
+.mrow .h span,.mrow p{font-size:14px;color:var(--mute);margin:0}
+.mb{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--card)}
+.mb i{display:block;height:100%}.mb .g{background:var(--paid)}.mb .l{background:var(--or)}
+.ul{display:grid;gap:0}
+.ui{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ui b{font-size:17px;color:var(--orink)}
+.empty{padding:28px 0;color:var(--mute)}
+#status{font-size:13px;color:var(--mute);margin:0}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){#prog{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <h1>Work days</h1>
+   <nav class="tabs" role="tablist">
+    <a href="#month" id="tMonth" role="tab" aria-selected="true">Month</a>
+    <a href="#total" id="tTotal" role="tab" aria-selected="false">Total</a>
+   </nav>
+  </div>
+  <p id="scope">This month</p>
+  <div id="stats"></div>
+  <div class="bar"><div id="prog"></div></div>
+  <p id="progt"></p>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap" id="vMonth">
+  <section>
+   <div class="mnav">
+    <button type="button" class="ib" id="mPrev" aria-label="Previous month">‹</button>
+    <h2 id="mtitle"></h2>
+    <button type="button" class="ib" id="mNext" aria-label="Next month">›</button>
+   </div>
+   <div class="wk"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+   <div id="grid"></div>
+   <div class="key"><span><i style="background:var(--paid)"></i>Worked, paid</span><span><i style="background:var(--due);border-color:var(--or)"></i>Worked, not paid yet</span><span><i style="background:var(--card)"></i>Day off</span></div>
+   <div class="row" style="margin-top:16px">
+    <button type="button" class="lb" id="bMonthPaid">Mark this month all paid</button>
+    <button type="button" class="lb" id="bToday">Go to today</button>
+   </div>
+  </section>
+
+  <section class="ed" id="editor" aria-label="Edit day">
+   <div class="edh">
+    <button type="button" class="ib" id="dPrev" aria-label="Previous day">‹</button>
+    <h2 id="edDate"></h2>
+    <button type="button" class="ib" id="dNext" aria-label="Next day">›</button>
+   </div>
+   <div>
+    <p class="lab">Did you work?</p>
+    <div class="seg"><button type="button" id="bW" aria-pressed="false">I worked</button><button type="button" id="bO" aria-pressed="false">Day off</button></div>
+   </div>
+   <div id="money" hidden>
+    <p class="lab"><label for="amt">Money earned this day</label></p>
+    <div class="cur"><input type="number" id="amt" inputmode="decimal" min="0" step="any" placeholder="0"><span class="curl"></span></div>
+    <p class="lab" style="margin-top:14px">Did you get the money?</p>
+    <div class="seg"><button type="button" id="bYes" aria-pressed="false">Yes, got it</button><button type="button" id="bNo" aria-pressed="false">Not yet</button></div>
+   </div>
+   <div class="row">
+    <button type="button" class="lb" id="bUndo" disabled>Undo</button>
+    <button type="button" class="lb" id="bClear" disabled>Clear this day</button>
+   </div>
+   <details>
+    <summary class="lab" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Settings</summary>
+    <div style="display:grid;gap:12px">
+     <div><p class="lab"><label for="rate">Usual pay for one day (filled in when you mark a day worked)</label></p><input type="number" id="rate" inputmode="decimal" min="0" step="any" placeholder="e.g. 15000"></div>
+     <div><p class="lab"><label for="curr">Currency</label></p><input type="text" id="curr" maxlength="6" placeholder="AMD"></div>
+    </div>
+   </details>
+   <p id="status">Saved on this device</p>
+  </section>
+ </div>
+
+ <div class="wrap" id="vTotal" hidden>
+  <section>
+   <h2 style="margin-bottom:6px">Month by month</h2>
+   <p class="hint">Blue is money you got, orange is money still owed. Tap a month to open it.</p>
+   <div id="months"></div>
+  </section>
+  <section class="ed">
+   <h2>Not paid yet</h2>
+   <div id="unpaid" class="ul"></div>
+   <div class="row"><button type="button" class="lb pri" id="bAllPaid">Mark all as paid</button><button type="button" class="lb" id="bUndo2" disabled>Undo</button></div>
+  </section>
+ </div>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const key=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`;
+const parse=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const kOf=dt=>key(dt.getFullYear(),dt.getMonth(),dt.getDate());
+const now=new Date();
+const todayK=kOf(now);
+const LS='workdays.v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>(+n||0).toLocaleString(undefined,{maximumFractionDigits:2});
+const short=n=>n>=1e6?+(n/1e6).toFixed(1)+'M':n>=1e4?Math.round(n/1000)+'k':n>=1000?+(n/1000).toFixed(1)+'k':num(n);
+const monthName=(y,m)=>new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
+
+let S={days:{},rate:'',cur:'AMD',synced:false,pending:{}};
+try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&typeof j==='object')S={...S,...j}}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+
+let V={tab:'month',y:now.getFullYear(),m:now.getMonth(),sel:todayK};
+const undo=[];
+let db=null,path='',live=false;
+
+const status=t=>{$('#status').textContent=t};
+
+function stats(list){let w=0,o=0,e=0,r=0;for(const d of list){if(d.worked){w++;e+=+d.amount||0;if(d.paid)r+=+d.amount||0}else if(d.worked===false)o++}return{w,o,e,r,l:e-r}}
+const inMonth=(y,m)=>{const p=`${y}-${pad(m+1)}-`;return Object.values(S.days).filter(d=>d.date.startsWith(p))};
+
+function write(k,rec){
+ if(rec)S.days[k]=rec;else delete S.days[k];
+ if(live){const ref=db.doc(path+'/'+k);(rec?ref.set(rec):ref.delete()).catch(()=>status('Could not sync. Saved on this device.'))}
+ else S.pending[k]=1;
+ saveLocal();
+}
+function put(changes){
+ undo.push(changes.map(([k])=>[k,S.days[k]?{...S.days[k]}:null]));
+ if(undo.length>60)undo.shift();
+ for(const[k,rec]of changes)write(k,rec);
+ render();
+}
+function saveSettings(){saveLocal();if(live)db.doc(path+'/settings').set({rate:S.rate,cur:S.cur}).catch(()=>{})}
+
+function renderStats(){
+ const month=V.tab==='month';
+ const s=stats(month?inMonth(V.y,V.m):Object.values(S.days));
+ $('#scope').textContent=month?monthName(V.y,V.m):'All time';
+ const items=[['Days worked',s.w,''],['Days off',s.o,''],['Earned',num(s.e),S.cur],['Got',num(s.r),S.cur],['Left to get',num(s.l),S.cur,'hot']];
+ $('#stats').innerHTML=items.map(([l,v,u,c])=>`<div class="st ${c||''}"><b>${v}</b>${u?`<small>${esc(u)}</small>`:''}<span>${l}</span></div>`).join('');
+ const pct=s.e?Math.round(s.r/s.e*100):0;
+ $('#prog').style.width=pct+'%';
+ $('#progt').textContent=s.e?`You got ${pct}% of the money you earned`:'No money logged yet';
+}
+
+function labelFor(k,r){const d=parse(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+ if(!r)return d+', not marked';if(!r.worked)return d+', day off';return `${d}, worked, ${num(r.amount)} ${S.cur}, ${r.paid?'paid':'not paid yet'}`}
+
+function renderCal(){
+ $('#mtitle').textContent=monthName(V.y,V.m);
+ const off=(new Date(V.y,V.m,1).getDay()+6)%7,n=new Date(V.y,V.m+1,0).getDate();
+ let h='<i></i>'.repeat(off);
+ for(let d=1;d<=n;d++){
+  const k=key(V.y,V.m,d),r=S.days[k];let c='',t='';
+  if(r){if(r.worked){c=r.paid?'paid':'due';t=+r.amount?short(+r.amount):'worked'}else{c='off';t='off'}}
+  if(k===todayK)c+=' today';if(k===V.sel)c+=' sel';
+  h+=`<button type="button" class="d ${c}" data-k="${k}" aria-label="${esc(labelFor(k,r))}"><span>${d}</span><em>${esc(t)}</em></button>`;
+ }
+ $('#grid').innerHTML=h;
+ $('#bMonthPaid').disabled=!inMonth(V.y,V.m).some(d=>d.worked&&!d.paid);
+}
+
+function renderEd(){
+ const k=V.sel,r=S.days[k]||{};
+ $('#edDate').textContent=parse(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+ $('#bW').setAttribute('aria-pressed',r.worked===true);
+ $('#bO').setAttribute('aria-pressed',r.worked===false);
+ $('#money').hidden=!r.worked;
+ const a=$('#amt');if(document.activeElement!==a)a.value=r.worked&&+r.amount?r.amount:'';
+ $('#bYes').setAttribute('aria-pressed',!!(r.worked&&r.paid));
+ $('#bNo').setAttribute('aria-pressed',!!(r.worked&&!r.paid));
+ $('#bClear').disabled=!S.days[k];
+ for(const el of document.querySelectorAll('.curl'))el.textContent=S.cur;
+ const ri=$('#rate'),ci=$('#curr');
+ if(document.activeElement!==ri)ri.value=S.rate||'';
+ if(document.activeElement!==ci)ci.value=S.cur||'';
+}
+
+function renderTotal(){
+ const g={};
+ for(const d of Object.values(S.days))(g[d.date.slice(0,7)]??=[]).push(d);
+ const ms=Object.keys(g).sort().reverse();
+ const max=Math.max(1,...ms.map(m=>stats(g[m]).e));
+ $('#months').innerHTML=ms.length?ms.map(m=>{const s=stats(g[m]),[y,mo]=m.split('-').map(Number);
+  return `<button type="button" class="mrow" data-m="${m}"><div class="h"><strong>${esc(monthName(y,mo-1))}</strong><span>${s.w} worked · ${s.o} off</span></div>
+  <div class="mb" style="width:${Math.max(4,s.e/max*100)}%"><i class="g" style="width:${s.e?s.r/s.e*100:0}%"></i><i class="l" style="width:${s.e?s.l/s.e*100:0}%"></i></div>
+  <p>Earned ${num(s.e)} · got ${num(s.r)} · left ${num(s.l)} ${esc(S.cur)}</p></button>`}).join(''):'<p class="empty">No days marked yet. Open the Month tab and tap a day to start.</p>';
+ const un=Object.values(S.days).filter(d=>d.worked&&!d.paid).sort((a,b)=>a.date<b.date?-1:1);
+ $('#unpaid').innerHTML=un.length?un.map(d=>`<div class="ui"><div><div>${esc(parse(d.date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</div><b>${num(d.amount)} ${esc(S.cur)}</b></div><button type="button" class="lb" data-pay="${d.date}">Got it</button></div>`).join(''):'<p class="empty">Nothing owed. Every worked day is paid.</p>';
+ $('#bAllPaid').disabled=!un.length;
+}
+
+function render(){
+ const m=V.tab==='month';
+ $('#vMonth').hidden=!m;$('#vTotal').hidden=m;
+ $('#tMonth').setAttribute('aria-selected',m);$('#tTotal').setAttribute('aria-selected',!m);
+ renderStats();
+ if(m){renderCal();renderEd()}else renderTotal();
+ $('#bUndo').disabled=$('#bUndo2').disabled=!undo.length;
+}
+
+function select(k){const dt=parse(k);V.sel=k;V.y=dt.getFullYear();V.m=dt.getMonth();render()}
+function shiftDay(n){const dt=parse(V.sel);dt.setDate(dt.getDate()+n);select(kOf(dt))}
+function shiftMonth(n){const dt=new Date(V.y,V.m+n,1);V.y=dt.getFullYear();V.m=dt.getMonth();
+ const s=parse(V.sel);if(s.getFullYear()!==V.y||s.getMonth()!==V.m)V.sel=V.y===now.getFullYear()&&V.m===now.getMonth()?todayK:key(V.y,V.m,1);render()}
+const payAll=list=>put(list.map(d=>[d.date,{...d,paid:true}]));
+
+$('#grid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;select(b.dataset.k);
+ if(matchMedia('(max-width:860px)').matches)$('#editor').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
+$('#mPrev').onclick=()=>shiftMonth(-1);$('#mNext').onclick=()=>shiftMonth(1);
+$('#dPrev').onclick=()=>shiftDay(-1);$('#dNext').onclick=()=>shiftDay(1);
+$('#bToday').onclick=()=>select(todayK);
+$('#bW').onclick=()=>{const k=V.sel,r=S.days[k];if(r?.worked)return;put([[k,{date:k,worked:true,amount:+S.rate||0,paid:false}]]);if(!+S.rate)$('#amt').focus()};
+$('#bO').onclick=()=>{const k=V.sel;if(S.days[k]?.worked===false)return;put([[k,{date:k,worked:false,amount:0,paid:false}]])};
+$('#amt').addEventListener('change',e=>{const k=V.sel,r=S.days[k];if(!r?.worked)return;const v=Math.max(0,+e.target.value||0);if(v!==+r.amount)put([[k,{...r,amount:v}]])});
+$('#amt').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
+const setPaid=p=>{const k=V.sel,r=S.days[k];if(r?.worked&&!!r.paid!==p)put([[k,{...r,paid:p}]])};
+$('#bYes').onclick=()=>setPaid(true);$('#bNo').onclick=()=>setPaid(false);
+$('#bClear').onclick=()=>{if(S.days[V.sel])put([[V.sel,null]])};
+const doUndo=()=>{const u=undo.pop();if(!u)return;for(const[k,prev]of u)write(k,prev);if(V.tab==='month')select(u[0][0]);else render()};
+$('#bUndo').onclick=doUndo;$('#bUndo2').onclick=doUndo;
+$('#bMonthPaid').onclick=()=>payAll(inMonth(V.y,V.m).filter(d=>d.worked&&!d.paid));
+$('#bAllPaid').onclick=()=>payAll(Object.values(S.days).filter(d=>d.worked&&!d.paid));
+$('#unpaid').addEventListener('click',e=>{const b=e.target.closest('[data-pay]');if(b)payAll([S.days[b.dataset.pay]])});
+$('#months').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const[y,m]=b.dataset.m.split('-').map(Number);V.y=y;V.m=m-1;
+ V.sel=y===now.getFullYear()&&m-1===now.getMonth()?todayK:key(y,m-1,1);location.hash='month'});
+$('#rate').addEventListener('change',e=>{S.rate=String(Math.max(0,+e.target.value||0)||'');saveSettings();render()});
+$('#curr').addEventListener('change',e=>{S.cur=e.target.value.trim().slice(0,6)||'AMD';saveSettings();render()});
+
+function route(){V.tab=location.hash==='#total'?'total':'month';render()}
+addEventListener('hashchange',route);
+
+addEventListener('claude:export',e=>e.detail.setRows('#grid',Object.values(S.days).sort((a,b)=>a.date<b.date?-1:1).map(d=>({Date:d.date,Worked:d.worked?'Yes':'No',Amount:d.worked?num(d.amount)+' '+S.cur:'',Paid:d.worked?(d.paid?'Yes':'Not yet'):''}))));
+
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({y:V.y,m:V.m,sel:V.sel}));
+const start=d=>{if(d&&isDay(d.sel||'')){V.y=d.y;V.m=d.m;V.sel=d.sel}route()};
+hot?.ready?hot.ready(start):start(hot?.data);
+
+(async()=>{
+ try{
+  if(!window.claude?.use)return;
+  const[d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
+  if(!d||!u)return;
+  const id=await u.id();if(!id)return;
+  db=d;path='data/users/'+id;
+  status('Connecting to your account…');
+  const timer=setTimeout(()=>{if(!live)status('Saved on this device. Not synced yet.')},10000);
+  db.collection(path).onSnapshot(snap=>{
+   const cached=!!snap.metadata?.fromCache;
+   if(cached&&!live)return;
+   clearTimeout(timer);
+   const days={};let set=null;
+   for(const doc of snap.docs){const v=doc.data();if(doc.id==='settings')set=v;else if(isDay(doc.id))days[doc.id]={...v,date:doc.id}}
+   if(!live){
+    live=true;
+    const push=S.synced?Object.keys(S.pending):Object.keys(S.days);
+    for(const k of push){if(S.days[k]){days[k]=S.days[k];db.doc(path+'/'+k).set(S.days[k]).catch(()=>{})}else if(S.synced&&days[k]){delete days[k];db.doc(path+'/'+k).delete().catch(()=>{})}}
+    if(!set&&(S.rate||S.cur!=='AMD'))db.doc(path+'/settings').set({rate:S.rate,cur:S.cur}).catch(()=>{});
+    S.synced=true;S.pending={};
+   }
+   S.days=days;
+   if(set){S.rate=set.rate??S.rate;S.cur=set.cur||S.cur}
+   saveLocal();render();
+   status('Synced to your account. Open this page on any device.');
+  },()=>{clearTimeout(timer);status('Saved on this device. Sync is unavailable.')});
+ }catch(e){status('Saved on this device.')}
+})();
+}
+</script>
+</body>
+</html>
