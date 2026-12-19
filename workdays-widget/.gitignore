@@ -1,0 +1,5 @@
+# Files written by the widget checker
+*
+!.gitignore
+!widget.js
+!widget.json
