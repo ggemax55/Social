@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <title>Work days</title>
-<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Each day can carry a note, marked with a yellow line on the calendar. A backup can be copied as text and restored. Also known as a timesheet, shift log or pay tracker.">
+<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Several incomes can be kept in separate sections, each with its own calendar and totals, plus a combined total. Each day can carry a note, marked with a yellow line on the calendar. A backup can be copied as text and restored. Also known as a timesheet, shift log or pay tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -104,6 +104,16 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
 .ui b{font-size:17px;color:var(--orink)}
 .empty{padding:28px 0;color:var(--mute)}
 #status{font-size:13px;color:var(--mute);margin:0}
+.secs{display:flex;gap:8px;overflow-x:auto;margin-top:16px;padding-bottom:2px;scrollbar-width:none}
+.chip{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid color-mix(in srgb,var(--bink) 35%,transparent);background:transparent;color:var(--bink);font-weight:600;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--bink);color:var(--band);border-color:var(--bink)}
+.chip.add{border-style:dashed}
+.addsec{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.addsec input{flex:1 1 180px;min-height:44px;font-size:16px;border:0;border-radius:12px;padding:0 14px;background:var(--bg);color:var(--ink)}
+.addsec .lb{border:0}
+.grand{margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--card);display:grid;gap:4px}
+.grand strong{font-family:Outfit,Inter,sans-serif;font-size:18px}.grand p{margin:0;color:var(--mute);font-size:14px}.grand b{color:var(--orink);font-size:20px}
+.danger{color:#c0392b;border-color:color-mix(in srgb,#c0392b 40%,transparent)!important}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){#prog{transition:none}}
 </style>
@@ -118,6 +128,12 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
     <a href="#total" id="tTotal" role="tab" aria-selected="false">Total</a>
    </nav>
   </div>
+  <div class="secs" id="secs" role="group" aria-label="Incomes"></div>
+  <form id="addSec" class="addsec" hidden>
+   <input type="text" id="secName" maxlength="30" placeholder="Income name, e.g. Taxi" aria-label="Income name">
+   <input type="number" id="secRate" inputmode="decimal" min="0" step="any" placeholder="Pay for one day: 25000" aria-label="Usual pay for one day">
+   <button type="submit" class="lb pri">Add</button><button type="button" class="lb" id="bCancelSec">Cancel</button>
+  </form>
   <p id="scope">This month</p>
   <div id="stats"></div>
   <div class="bar"><div id="prog"></div></div>
@@ -170,8 +186,10 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
    <details>
     <summary class="lab" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Settings</summary>
     <div style="display:grid;gap:12px">
-     <div><p class="lab"><label for="rate">Usual pay for one day (filled in when you mark a day worked)</label></p><input type="number" id="rate" inputmode="decimal" min="0" step="any" placeholder="25000"></div>
+     <div><p class="lab"><label for="secRename">Name of this income</label></p><input type="text" id="secRename" maxlength="30"></div>
+     <div><p class="lab"><label for="rate">Usual pay for one day in this income (filled in when you mark a day worked)</label></p><input type="number" id="rate" inputmode="decimal" min="0" step="any" placeholder="25000"></div>
      <div><p class="lab"><label for="curr">Currency</label></p><input type="text" id="curr" maxlength="6" placeholder="AMD"></div>
+     <div><button type="button" class="lb danger" id="bDelSec" hidden>Delete this income</button></div>
      <div><p class="lab">Backup: copy your data to keep it safe or move it to another phone</p>
       <div class="row"><button type="button" class="lb" id="bCopy">Copy my data</button><button type="button" class="lb" id="bRestore">Restore from text</button></div>
       <textarea id="bk" aria-label="Backup text" placeholder="Paste backup text here, then press Restore from text" hidden></textarea>
@@ -184,6 +202,9 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
 
  <div class="wrap" id="vTotal" hidden>
   <section>
+   <h2 style="margin-bottom:6px">All incomes</h2>
+   <p class="hint">All time. Tap an income to open its calendar.</p>
+   <div id="allinc" style="margin-bottom:28px"></div>
    <h2 style="margin-bottom:6px">Month by month</h2>
    <p class="hint">Blue is money you got, orange is money still owed. Tap a month to open it.</p>
    <div id="months"></div>
@@ -213,10 +234,19 @@ const monthName=(y,m)=>new Date(y,m,1).toLocaleDateString(undefined,{month:'long
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
 
 const RATE=25000;
-let S={days:{},rate:String(RATE),cur:'AMD',synced:false,pending:{},mode:'edit'};
-try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&typeof j==='object')S={...S,...j}}catch(e){}
-if(!+S.rate)S.rate=String(RATE);
-const rate=()=>+S.rate||RATE;
+let S={all:{main:{}},secs:[{id:'main',name:'Main job',rate:String(RATE)}],sec:'main',cur:'AMD',synced:false,pending:{},mode:'edit'};
+try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&typeof j==='object'){
+ if(!j.all){j.all={main:j.days||{}};j.secs=[{id:'main',name:'Main job',rate:String(+j.rate||RATE)}];j.sec='main'}
+ delete j.days;delete j.rate;S={...S,...j}}}catch(e){}
+const okSecs=a=>Array.isArray(a)&&a.length&&a.every(x=>x&&typeof x.id==='string'&&/^[a-z0-9]{1,24}$/.test(x.id));
+if(!okSecs(S.secs))S.secs=[{id:'main',name:'Main job',rate:String(RATE)}];
+if(!S.secs.some(x=>x.id===S.sec))S.sec=S.secs[0].id;
+for(const x of S.secs)S.all[x.id]??={};
+const sec=()=>S.secs.find(x=>x.id===S.sec)||S.secs[0];
+const D=()=>S.all[S.sec]??={};
+const rate=()=>+sec().rate||RATE;
+const docId=(sc,k)=>sc==='main'?k:sc+'_'+k;
+const fromId=id=>{if(isDay(id))return['main',id];const m=/^([a-z0-9]{1,24})_(\d{4}-\d\d-\d\d)$/.exec(id);return m?[m[1],m[2]]:null};
 const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 
 let V={tab:'month',y:now.getFullYear(),m:now.getMonth(),sel:todayK};
@@ -226,26 +256,29 @@ let db=null,path='',live=false;
 const status=t=>{$('#status').textContent=t};
 
 function stats(list){let w=0,o=0,e=0,r=0;for(const d of list){if(d.worked){w++;e+=+d.amount||0;if(d.paid)r+=+d.amount||0}else if(d.worked===false)o++}return{w,o,e,r,l:e-r}}
-const inMonth=(y,m)=>{const p=`${y}-${pad(m+1)}-`;return Object.values(S.days).filter(d=>d.date.startsWith(p))};
+const inMonth=(y,m)=>{const p=`${y}-${pad(m+1)}-`;return Object.values(D()).filter(d=>d.date.startsWith(p))};
 
-function write(k,rec){
- if(rec)S.days[k]=rec;else delete S.days[k];
- if(live){const ref=db.doc(path+'/'+k);(rec?ref.set(rec):ref.delete()).catch(()=>status('Could not sync. Saved on this device.'))}
- else S.pending[k]=1;
+function write(k,rec,sc=S.sec){
+ const days=S.all[sc]??={};
+ if(rec)days[k]=rec;else delete days[k];
+ const id=docId(sc,k);
+ if(live){const ref=db.doc(path+'/'+id);(rec?ref.set(rec):ref.delete()).catch(()=>status('Could not sync. Saved on this device.'))}
+ else S.pending[id]=1;
  saveLocal();
 }
 function put(changes){
- undo.push(changes.map(([k])=>[k,S.days[k]?{...S.days[k]}:null]));
+ undo.push(changes.map(([k,,sc=S.sec])=>[k,S.all[sc]?.[k]?{...S.all[sc][k]}:null,sc]));
  if(undo.length>60)undo.shift();
- for(const[k,rec]of changes)write(k,rec);
+ for(const[k,rec,sc]of changes)write(k,rec,sc);
  render();
 }
-function saveSettings(){saveLocal();if(live)db.doc(path+'/settings').set({rate:S.rate,cur:S.cur}).catch(()=>{})}
+function saveSettings(){saveLocal();if(live)db.doc(path+'/settings').set({rate:String(S.secs.find(x=>x.id==='main')?.rate||RATE),cur:S.cur,secs:S.secs}).catch(()=>{})}
 
 function renderStats(){
  const month=V.tab==='month';
- const s=stats(month?inMonth(V.y,V.m):Object.values(S.days));
- $('#scope').textContent=month?monthName(V.y,V.m):'All time';
+ const s=stats(month?inMonth(V.y,V.m):Object.values(D()));
+ $('#scope').textContent=sec().name+' · '+(month?monthName(V.y,V.m):'All time');
+ renderSecs();
  const items=[['Days worked',s.w,''],['Days off',s.o,''],['Earned',num(s.e),S.cur],['Got',num(s.r),S.cur],['Left to get',num(s.l),S.cur,'hot']];
  $('#stats').innerHTML=items.map(([l,v,u,c])=>`<div class="st ${c||''}"><b>${v}</b>${u?`<small>${esc(u)}</small>`:''}<span>${l}</span></div>`).join('');
  const pct=s.e?Math.round(s.r/s.e*100):0;
@@ -261,7 +294,7 @@ function renderCal(){
  const off=(new Date(V.y,V.m,1).getDay()+6)%7,n=new Date(V.y,V.m+1,0).getDate();
  let h='<i></i>'.repeat(off);
  for(let d=1;d<=n;d++){
-  const k=key(V.y,V.m,d),r=S.days[k];let c='',t='';
+  const k=key(V.y,V.m,d),r=D()[k];let c='',t='';
   if(r){if(r.worked){c=r.paid?'paid':'due';t=+r.amount?short(+r.amount):'worked'}else if(r.worked===false){c='off';t='off'}if(r.note)c+=' note'}
   if(k===todayK)c+=' today';if(k===V.sel)c+=' sel';
   h+=`<button type="button" class="d ${c}" data-k="${k}" aria-label="${esc(labelFor(k,r))}"><span>${d}</span><em>${esc(t)}</em></button>`;
@@ -271,7 +304,7 @@ function renderCal(){
 }
 
 function renderEd(){
- const k=V.sel,r=S.days[k]||{};
+ const k=V.sel,r=D()[k]||{};
  $('#edDate').textContent=parse(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
  $('#bW').setAttribute('aria-pressed',r.worked===true);
  $('#bO').setAttribute('aria-pressed',r.worked===false);
@@ -282,24 +315,39 @@ function renderEd(){
  $('#mEdit').setAttribute('aria-pressed',S.mode!=='paid');
  $('#mPaid').setAttribute('aria-pressed',S.mode==='paid');
  $('#modeHint').hidden=S.mode!=='paid';
- $('#bClear').disabled=!S.days[k];
+ $('#bClear').disabled=!D()[k];
  const nt=$('#note');if(document.activeElement!==nt)nt.value=r.note||'';
  for(const el of document.querySelectorAll('.curl'))el.textContent=S.cur;
  const ri=$('#rate'),ci=$('#curr');
- if(document.activeElement!==ri)ri.value=S.rate||'';
+ if(document.activeElement!==ri)ri.value=sec().rate||'';
+ const sn=$('#secRename');if(document.activeElement!==sn)sn.value=sec().name;
+ $('#bDelSec').hidden=S.secs.length<2;
  if(document.activeElement!==ci)ci.value=S.cur||'';
 }
 
+function renderSecs(){
+ $('#secs').innerHTML=S.secs.map(x=>`<button type="button" class="chip" data-sec="${esc(x.id)}" aria-pressed="${x.id===S.sec}">${esc(x.name)}</button>`).join('')+'<button type="button" class="chip add" id="bAddSec" aria-expanded="'+!$('#addSec').hidden+'">+ Add income</button>';
+}
+function renderAll(){
+ const rows=S.secs.map(x=>({x,s:stats(Object.values(S.all[x.id]||{}))}));
+ const t=rows.reduce((a,{s})=>({e:a.e+s.e,r:a.r+s.r,l:a.l+s.l,w:a.w+s.w}),{e:0,r:0,l:0,w:0});
+ const max=Math.max(1,...rows.map(r=>r.s.e));
+ $('#allinc').innerHTML=rows.map(({x,s})=>`<button type="button" class="mrow" data-sec="${esc(x.id)}"><div class="h"><strong>${esc(x.name)}</strong><span>${s.w} worked</span></div>
+  <div class="mb" style="width:${Math.max(4,s.e/max*100)}%"><i class="g" style="width:${s.e?s.r/s.e*100:0}%"></i><i class="l" style="width:${s.e?s.l/s.e*100:0}%"></i></div>
+  <p>Earned ${num(s.e)} · got ${num(s.r)} · left ${num(s.l)} ${esc(S.cur)}</p></button>`).join('')+
+  (rows.length>1?`<div class="grand"><strong>All incomes together</strong><p>Earned ${num(t.e)} · got ${num(t.r)} ${esc(S.cur)}</p><b>Left to get: ${num(t.l)} ${esc(S.cur)}</b></div>`:'');
+}
 function renderTotal(){
+ renderAll();
  const g={};
- for(const d of Object.values(S.days))(g[d.date.slice(0,7)]??=[]).push(d);
+ for(const d of Object.values(D()))(g[d.date.slice(0,7)]??=[]).push(d);
  const ms=Object.keys(g).sort().reverse();
  const max=Math.max(1,...ms.map(m=>stats(g[m]).e));
  $('#months').innerHTML=ms.length?ms.map(m=>{const s=stats(g[m]),[y,mo]=m.split('-').map(Number);
   return `<button type="button" class="mrow" data-m="${m}"><div class="h"><strong>${esc(monthName(y,mo-1))}</strong><span>${s.w} worked · ${s.o} off</span></div>
   <div class="mb" style="width:${Math.max(4,s.e/max*100)}%"><i class="g" style="width:${s.e?s.r/s.e*100:0}%"></i><i class="l" style="width:${s.e?s.l/s.e*100:0}%"></i></div>
   <p>Earned ${num(s.e)} · got ${num(s.r)} · left ${num(s.l)} ${esc(S.cur)}</p></button>`}).join(''):'<p class="empty">No days marked yet. Open the Month tab and tap a day to start.</p>';
- const un=Object.values(S.days).filter(d=>d.worked&&!d.paid).sort((a,b)=>a.date<b.date?-1:1);
+ const un=Object.values(D()).filter(d=>d.worked&&!d.paid).sort((a,b)=>a.date<b.date?-1:1);
  $('#unpaid').innerHTML=un.length?un.map(d=>`<div class="ui"><div><div>${esc(parse(d.date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</div><b>${num(d.amount)} ${esc(S.cur)}</b></div><button type="button" class="lb" data-pay="${d.date}">Got it</button></div>`).join(''):'<p class="empty">Nothing owed. Every worked day is paid.</p>';
  $('#bAllPaid').disabled=!un.length;
 }
@@ -320,50 +368,65 @@ function shiftMonth(n){const dt=new Date(V.y,V.m+n,1);V.y=dt.getFullYear();V.m=d
 const payAll=list=>put(list.map(d=>[d.date,{...d,paid:true}]));
 
 $('#grid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;
- if(S.mode==='paid'){const r=S.days[k];V.sel=k;if(r?.worked)put([[k,{...r,paid:!r.paid}]]);else if(r?.worked!==false)put([[k,{...r,date:k,worked:true,amount:rate(),paid:false}]]);else render();return}
+ if(S.mode==='paid'){const r=D()[k];V.sel=k;if(r?.worked)put([[k,{...r,paid:!r.paid}]]);else if(r?.worked!==false)put([[k,{...r,date:k,worked:true,amount:rate(),paid:false}]]);else render();return}
  select(k);
  if(matchMedia('(max-width:860px)').matches)$('#editor').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
 $('#mPrev').onclick=()=>shiftMonth(-1);$('#mNext').onclick=()=>shiftMonth(1);
 $('#dPrev').onclick=()=>shiftDay(-1);$('#dNext').onclick=()=>shiftDay(1);
 $('#bToday').onclick=()=>select(todayK);
-$('#bW').onclick=()=>{const k=V.sel,r=S.days[k];if(r?.worked)return;put([[k,{...r,date:k,worked:true,amount:rate(),paid:false}]])};
-$('#bO').onclick=()=>{const k=V.sel;if(S.days[k]?.worked===false)return;put([[k,{...S.days[k],date:k,worked:false,amount:0,paid:false}]])};
-const saveNote=()=>{const k=V.sel,r=S.days[k],v=$('#note').value.trim().slice(0,1000);if(v===(r?.note||''))return;
+$('#bW').onclick=()=>{const k=V.sel,r=D()[k];if(r?.worked)return;put([[k,{...r,date:k,worked:true,amount:rate(),paid:false}]])};
+$('#bO').onclick=()=>{const k=V.sel;if(D()[k]?.worked===false)return;put([[k,{...D()[k],date:k,worked:false,amount:0,paid:false}]])};
+const saveNote=()=>{const k=V.sel,r=D()[k],v=$('#note').value.trim().slice(0,1000);if(v===(r?.note||''))return;
  const rec={...(r||{date:k}),note:v};if(!v)delete rec.note;
- undo.push([[k,r?{...r}:null]]);if(undo.length>60)undo.shift();write(k,rec.worked===undefined&&!v?null:rec);
- const cell=document.querySelector(`#grid [data-k="${k}"]`);if(cell){cell.classList.toggle('note',!!v);cell.setAttribute('aria-label',labelFor(k,S.days[k]))}
- $('#bClear').disabled=!S.days[k];$('#bUndo').disabled=$('#bUndo2').disabled=false};
+ undo.push([[k,r?{...r}:null,S.sec]]);if(undo.length>60)undo.shift();write(k,rec.worked===undefined&&!v?null:rec);
+ const cell=document.querySelector(`#grid [data-k="${k}"]`);if(cell){cell.classList.toggle('note',!!v);cell.setAttribute('aria-label',labelFor(k,D()[k]))}
+ $('#bClear').disabled=!D()[k];$('#bUndo').disabled=$('#bUndo2').disabled=false};
 $('#note').addEventListener('change',saveNote);$('#note').addEventListener('blur',saveNote);
-$('#amt').addEventListener('change',e=>{const k=V.sel,r=S.days[k];if(!r?.worked)return;const v=Math.max(0,+e.target.value||0);if(v!==+r.amount)put([[k,{...r,amount:v}]])});
+$('#amt').addEventListener('change',e=>{const k=V.sel,r=D()[k];if(!r?.worked)return;const v=Math.max(0,+e.target.value||0);if(v!==+r.amount)put([[k,{...r,amount:v}]])});
 $('#amt').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
-const setPaid=p=>{const k=V.sel,r=S.days[k];if(r?.worked&&!!r.paid!==p)put([[k,{...r,paid:p}]])};
-$('#bPaid').onclick=()=>setPaid(!S.days[V.sel]?.paid);
+const setPaid=p=>{const k=V.sel,r=D()[k];if(r?.worked&&!!r.paid!==p)put([[k,{...r,paid:p}]])};
+$('#bPaid').onclick=()=>setPaid(!D()[V.sel]?.paid);
 const setMode=m=>{S.mode=m;saveLocal();render()};
 $('#mEdit').onclick=()=>setMode('edit');$('#mPaid').onclick=()=>setMode('paid');
-$('#bClear').onclick=()=>{if(S.days[V.sel])put([[V.sel,null]])};
-const doUndo=()=>{const u=undo.pop();if(!u)return;for(const[k,prev]of u)write(k,prev);if(V.tab==='month')select(u[0][0]);else render()};
+$('#bClear').onclick=()=>{if(D()[V.sel])put([[V.sel,null]])};
+const doUndo=()=>{const u=undo.pop();if(!u)return;for(const[k,prev,sc]of u)write(k,prev,sc);if(u[0][2]&&S.secs.some(x=>x.id===u[0][2]))S.sec=u[0][2];saveLocal();if(V.tab==='month')select(u[0][0]);else render()};
 $('#bUndo').onclick=doUndo;$('#bUndo2').onclick=doUndo;
 $('#bMonthPaid').onclick=()=>payAll(inMonth(V.y,V.m).filter(d=>d.worked&&!d.paid));
-$('#bAllPaid').onclick=()=>payAll(Object.values(S.days).filter(d=>d.worked&&!d.paid));
-$('#unpaid').addEventListener('click',e=>{const b=e.target.closest('[data-pay]');if(b)payAll([S.days[b.dataset.pay]])});
+$('#bAllPaid').onclick=()=>payAll(Object.values(D()).filter(d=>d.worked&&!d.paid));
+$('#unpaid').addEventListener('click',e=>{const b=e.target.closest('[data-pay]');if(b)payAll([D()[b.dataset.pay]])});
 $('#months').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const[y,m]=b.dataset.m.split('-').map(Number);V.y=y;V.m=m-1;
  V.sel=y===now.getFullYear()&&m-1===now.getMonth()?todayK:key(y,m-1,1);location.hash='month'});
-$('#rate').addEventListener('change',e=>{S.rate=String(Math.max(0,+e.target.value||0)||RATE);saveSettings();render()});
+$('#rate').addEventListener('change',e=>{sec().rate=String(Math.max(0,+e.target.value||0)||RATE);saveSettings();render()});
+$('#secRename').addEventListener('change',e=>{const v=e.target.value.trim().slice(0,30);if(v){sec().name=v;saveSettings()}render()});
+const pickSec=id=>{if(!S.secs.some(x=>x.id===id))return;S.sec=id;saveLocal();render()};
+$('#secs').addEventListener('click',e=>{const b=e.target.closest('[data-sec]');if(b)return pickSec(b.dataset.sec);
+ if(e.target.closest('#bAddSec')){const f=$('#addSec');f.hidden=!f.hidden;renderSecs();if(!f.hidden){$('#secName').value='';$('#secRate').value='';$('#secName').focus()}}});
+$('#allinc').addEventListener('click',e=>{const b=e.target.closest('[data-sec]');if(b){pickSec(b.dataset.sec);location.hash='month'}});
+$('#addSec').addEventListener('submit',e=>{e.preventDefault();const name=$('#secName').value.trim().slice(0,30);if(!name){$('#secName').focus();return}
+ const id='s'+Date.now().toString(36);S.secs.push({id,name,rate:String(Math.max(0,+$('#secRate').value||0)||RATE)});S.all[id]={};S.sec=id;
+ $('#addSec').hidden=true;saveSettings();render()});
+$('#bCancelSec').onclick=()=>{$('#addSec').hidden=true;renderSecs()};
+let delArmed=0;
+$('#bDelSec').onclick=()=>{const b=$('#bDelSec');if(S.secs.length<2)return;
+ if(!delArmed||Date.now()-delArmed>5000){delArmed=Date.now();b.textContent='Tap again to delete '+sec().name+' and all its days';return}
+ delArmed=0;b.textContent='Delete this income';const id=S.sec;for(const k of Object.keys(S.all[id]||{}))write(k,null,id);
+ delete S.all[id];S.secs=S.secs.filter(x=>x.id!==id);S.sec=S.secs[0].id;for(let i=undo.length-1;i>=0;i--)if(undo[i].some(c=>c[2]===id))undo.splice(i,1);saveSettings();render()};
 $('#curr').addEventListener('change',e=>{S.cur=e.target.value.trim().slice(0,6)||'AMD';saveSettings();render()});
 
-$('#bCopy').onclick=async()=>{const txt=JSON.stringify({days:S.days,rate:S.rate,cur:S.cur});const ta=$('#bk');ta.hidden=false;ta.value=txt;
+$('#bCopy').onclick=async()=>{const txt=JSON.stringify({v:2,secs:S.secs,all:S.all,cur:S.cur});const ta=$('#bk');ta.hidden=false;ta.value=txt;
  try{await navigator.clipboard.writeText(txt);$('#bkMsg').textContent='Copied. Paste it in Notes or send it to yourself to keep it safe.'}catch(e){ta.select();$('#bkMsg').textContent='Select the text above and copy it.'}};
 $('#bRestore').onclick=()=>{const ta=$('#bk');if(ta.hidden||!ta.value.trim()){ta.hidden=false;ta.value='';ta.focus();$('#bkMsg').textContent='Paste your backup text above, then press Restore from text again.';return}
- try{const j=JSON.parse(ta.value);if(!j||typeof j.days!=='object')throw 0;const ch=[];
-  for(const[k,r]of Object.entries(j.days))if(isDay(k)&&r&&typeof r==='object'){const rec={date:k,amount:Math.max(0,+r.amount||0),paid:!!r.paid};if(typeof r.worked==='boolean')rec.worked=r.worked;if(typeof r.note==='string'&&r.note.trim())rec.note=r.note.trim().slice(0,1000);if(rec.worked!==undefined||rec.note)ch.push([k,rec])}
-  if(j.rate)S.rate=String(+j.rate||RATE);if(j.cur)S.cur=String(j.cur).slice(0,6);saveSettings();put(ch);ta.value='';ta.hidden=true;$('#bkMsg').textContent=`Restored ${ch.length} ${ch.length===1?"day":"days"}. Undo puts it back.`}
+ try{const j=JSON.parse(ta.value);if(!j||(typeof j.days!=='object'&&typeof j.all!=='object'))throw 0;const ch=[];
+  const add=(days,sc)=>{for(const[k,r]of Object.entries(days||{}))if(isDay(k)&&r&&typeof r==='object'){const rec={date:k,amount:Math.max(0,+r.amount||0),paid:!!r.paid};if(typeof r.worked==='boolean')rec.worked=r.worked;if(typeof r.note==='string'&&r.note.trim())rec.note=r.note.trim().slice(0,1000);if(rec.worked!==undefined||rec.note)ch.push([k,rec,sc])}};
+  if(j.all&&okSecs(j.secs)){for(const x of j.secs){const have=S.secs.find(y=>y.id===x.id);if(have){have.name=String(x.name||have.name).slice(0,30);have.rate=String(+x.rate||RATE)}else{S.secs.push({id:x.id,name:String(x.name||'Income').slice(0,30),rate:String(+x.rate||RATE)});S.all[x.id]??={}}add(j.all[x.id],x.id)}}
+  else{add(j.days,S.sec);if(j.rate)sec().rate=String(+j.rate||RATE)}if(j.cur)S.cur=String(j.cur).slice(0,6);saveSettings();put(ch);ta.value='';ta.hidden=true;$('#bkMsg').textContent=`Restored ${ch.length} ${ch.length===1?"day":"days"}. Undo puts it back.`}
  catch(e){$('#bkMsg').textContent='That text is not a Work days backup.'}};
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname)&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
 function route(){V.tab=location.hash==='#total'?'total':'month';render()}
 addEventListener('hashchange',route);
 
-addEventListener('claude:export',e=>e.detail.setRows('#grid',Object.values(S.days).sort((a,b)=>a.date<b.date?-1:1).map(d=>({Date:d.date,Worked:d.worked?'Yes':d.worked===false?'No':'',Amount:d.worked?num(d.amount)+' '+S.cur:'',Paid:d.worked?(d.paid?'Yes':'Not yet'):'',Note:d.note||''}))));
+addEventListener('claude:export',e=>e.detail.setRows('#grid',Object.values(D()).sort((a,b)=>a.date<b.date?-1:1).map(d=>({Date:d.date,Worked:d.worked?'Yes':d.worked===false?'No':'',Amount:d.worked?num(d.amount)+' '+S.cur:'',Paid:d.worked?(d.paid?'Yes':'Not yet'):'',Note:d.note||''}))));
 
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({y:V.y,m:V.m,sel:V.sel}));
@@ -383,17 +446,20 @@ hot?.ready?hot.ready(start):start(hot?.data);
    const cached=!!snap.metadata?.fromCache;
    if(cached&&!live)return;
    clearTimeout(timer);
-   const days={};let set=null;
-   for(const doc of snap.docs){const v=doc.data();if(doc.id==='settings')set=v;else if(isDay(doc.id))days[doc.id]={...v,date:doc.id}}
+   const all={};let set=null;
+   for(const doc of snap.docs){const v=doc.data();if(doc.id==='settings'){set=v;continue}const f=fromId(doc.id);if(f)(all[f[0]]??={})[f[1]]={...v,date:f[1]}}
+   if(set){if(okSecs(set.secs))S.secs=set.secs.map(x=>({id:x.id,name:String(x.name||'Income').slice(0,30),rate:String(+x.rate||RATE)}));else{const m=S.secs.find(x=>x.id==='main');if(m&&set.rate)m.rate=String(+set.rate||RATE)}S.cur=set.cur||S.cur}
    if(!live){
     live=true;
-    const push=S.synced?Object.keys(S.pending):Object.keys(S.days);
-    for(const k of push){if(S.days[k]){days[k]=S.days[k];db.doc(path+'/'+k).set(S.days[k]).catch(()=>{})}else if(S.synced&&days[k]){delete days[k];db.doc(path+'/'+k).delete().catch(()=>{})}}
-    if(!set)db.doc(path+'/settings').set({rate:S.rate,cur:S.cur}).catch(()=>{});
+    const push=S.synced?Object.keys(S.pending):S.secs.flatMap(x=>Object.keys(S.all[x.id]||{}).map(k=>docId(x.id,k)));
+    for(const id of push){const f=fromId(id);if(!f)continue;const[sc,k]=f,mine=S.all[sc]?.[k];
+     if(mine){(all[sc]??={})[k]=mine;db.doc(path+'/'+id).set(mine).catch(()=>{})}else if(S.synced&&all[sc]?.[k]){delete all[sc][k];db.doc(path+'/'+id).delete().catch(()=>{})}}
     S.synced=true;S.pending={};
+    if(!set||!okSecs(set.secs))saveSettings();
    }
-   S.days=days;
-   if(set){S.rate=set.rate||S.rate;S.cur=set.cur||S.cur}
+   for(const sc of Object.keys(all))if(!S.secs.some(x=>x.id===sc))S.secs.push({id:sc,name:'Income',rate:String(RATE)});
+   for(const x of S.secs)all[x.id]??={};
+   S.all=all;if(!S.secs.some(x=>x.id===S.sec))S.sec=S.secs[0].id;
    saveLocal();render();
    status('Synced to your account. Open this page on any device.');
   },()=>{clearTimeout(timer);status('Saved on this device. Sync is unavailable.')});
