@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <title>Work days</title>
-<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. A backup can be copied as text and restored. Also known as a timesheet, shift log or pay tracker.">
+<meta name="claude:search" content="A personal work-day tracker with a monthly calendar. Tap a day to mark whether you worked or had a day off, enter the money earned that day, and record whether you got paid, switching paid or not paid with one tap. A sky-blue header shows days worked, days off, money earned, money received and money still owed, for the month or for all time. Each day can carry a note, marked with a yellow line on the calendar. A backup can be copied as text and restored. Also known as a timesheet, shift log or pay tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -65,6 +65,9 @@ main .wrap{display:grid;gap:28px}
 .d.due{background:var(--due);border-color:var(--or);color:var(--orink)}
 .d.off{background:var(--card);color:var(--mute)}
 .d.off em{font-weight:500}
+.d{position:relative}
+.d.note::after{content:"";position:absolute;left:4px;right:4px;bottom:3px;height:5px;border-radius:3px;background:#ffcc00;box-shadow:0 0 0 1px rgba(16,34,58,.25)}
+#note{min-height:72px;font:16px/1.45 Inter,system-ui,sans-serif;border-left:5px solid #ffcc00}
 .d.today{box-shadow:inset 0 0 0 2px var(--ink)}
 .d.sel{outline:3px solid var(--ink);outline-offset:1px}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);margin-top:12px}
@@ -133,7 +136,7 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
    <div class="mode"><p class="lab">When I tap a day</p><div class="seg"><button type="button" id="mEdit" aria-pressed="true">Open the day</button><button type="button" id="mPaid" aria-pressed="false">Switch paid / not paid</button></div><p class="hint" id="modeHint" hidden>Tap a worked day to switch it between paid and not paid. Tap an empty day to mark it worked.</p></div>
    <div class="wk"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
    <div id="grid"></div>
-   <div class="key"><span><i style="background:var(--paid)"></i>Worked, paid</span><span><i style="background:var(--due);border-color:var(--or)"></i>Worked, not paid yet</span><span><i style="background:var(--card)"></i>Day off</span></div>
+   <div class="key"><span><i style="background:var(--paid)"></i>Worked, paid</span><span><i style="background:var(--due);border-color:var(--or)"></i>Worked, not paid yet</span><span><i style="background:var(--card)"></i>Day off</span><span><i style="background:#ffcc00"></i>Has a note</span></div>
    <div class="row" style="margin-top:16px">
     <button type="button" class="lb" id="bMonthPaid">Mark this month all paid</button>
     <button type="button" class="lb" id="bToday">Go to today</button>
@@ -155,6 +158,10 @@ input[type=number],input[type=text]{width:100%;min-height:48px;font-size:18px;bo
     <div class="cur"><input type="number" id="amt" inputmode="decimal" min="0" step="any" placeholder="0"><span class="curl"></span></div>
     <p class="lab" style="margin-top:14px">Did you get the money?</p>
     <button type="button" id="bPaid" aria-pressed="false"><span id="paidT">Not paid yet</span><small>Tap to switch</small></button>
+   </div>
+   <div>
+    <p class="lab"><label for="note">Note</label></p>
+    <textarea id="note" placeholder="Write a note for this day"></textarea>
    </div>
    <div class="row">
     <button type="button" class="lb" id="bUndo" disabled>Undo</button>
@@ -247,7 +254,7 @@ function renderStats(){
 }
 
 function labelFor(k,r){const d=parse(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
- if(!r)return d+', not marked';if(!r.worked)return d+', day off';return `${d}, worked, ${num(r.amount)} ${S.cur}, ${r.paid?'paid':'not paid yet'}`}
+ const n=r?.note?', has a note':'';if(!r||r.worked===undefined)return d+', not marked'+n;if(!r.worked)return d+', day off'+n;return `${d}, worked, ${num(r.amount)} ${S.cur}, ${r.paid?'paid':'not paid yet'}${n}`}
 
 function renderCal(){
  $('#mtitle').textContent=monthName(V.y,V.m);
@@ -255,7 +262,7 @@ function renderCal(){
  let h='<i></i>'.repeat(off);
  for(let d=1;d<=n;d++){
   const k=key(V.y,V.m,d),r=S.days[k];let c='',t='';
-  if(r){if(r.worked){c=r.paid?'paid':'due';t=+r.amount?short(+r.amount):'worked'}else{c='off';t='off'}}
+  if(r){if(r.worked){c=r.paid?'paid':'due';t=+r.amount?short(+r.amount):'worked'}else if(r.worked===false){c='off';t='off'}if(r.note)c+=' note'}
   if(k===todayK)c+=' today';if(k===V.sel)c+=' sel';
   h+=`<button type="button" class="d ${c}" data-k="${k}" aria-label="${esc(labelFor(k,r))}"><span>${d}</span><em>${esc(t)}</em></button>`;
  }
@@ -276,6 +283,7 @@ function renderEd(){
  $('#mPaid').setAttribute('aria-pressed',S.mode==='paid');
  $('#modeHint').hidden=S.mode!=='paid';
  $('#bClear').disabled=!S.days[k];
+ const nt=$('#note');if(document.activeElement!==nt)nt.value=r.note||'';
  for(const el of document.querySelectorAll('.curl'))el.textContent=S.cur;
  const ri=$('#rate'),ci=$('#curr');
  if(document.activeElement!==ri)ri.value=S.rate||'';
@@ -312,14 +320,20 @@ function shiftMonth(n){const dt=new Date(V.y,V.m+n,1);V.y=dt.getFullYear();V.m=d
 const payAll=list=>put(list.map(d=>[d.date,{...d,paid:true}]));
 
 $('#grid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;
- if(S.mode==='paid'){const r=S.days[k];V.sel=k;if(r?.worked)put([[k,{...r,paid:!r.paid}]]);else if(!r)put([[k,{date:k,worked:true,amount:rate(),paid:false}]]);else render();return}
+ if(S.mode==='paid'){const r=S.days[k];V.sel=k;if(r?.worked)put([[k,{...r,paid:!r.paid}]]);else if(r?.worked!==false)put([[k,{...r,date:k,worked:true,amount:rate(),paid:false}]]);else render();return}
  select(k);
  if(matchMedia('(max-width:860px)').matches)$('#editor').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
 $('#mPrev').onclick=()=>shiftMonth(-1);$('#mNext').onclick=()=>shiftMonth(1);
 $('#dPrev').onclick=()=>shiftDay(-1);$('#dNext').onclick=()=>shiftDay(1);
 $('#bToday').onclick=()=>select(todayK);
-$('#bW').onclick=()=>{const k=V.sel,r=S.days[k];if(r?.worked)return;put([[k,{date:k,worked:true,amount:rate(),paid:false}]])};
-$('#bO').onclick=()=>{const k=V.sel;if(S.days[k]?.worked===false)return;put([[k,{date:k,worked:false,amount:0,paid:false}]])};
+$('#bW').onclick=()=>{const k=V.sel,r=S.days[k];if(r?.worked)return;put([[k,{...r,date:k,worked:true,amount:rate(),paid:false}]])};
+$('#bO').onclick=()=>{const k=V.sel;if(S.days[k]?.worked===false)return;put([[k,{...S.days[k],date:k,worked:false,amount:0,paid:false}]])};
+const saveNote=()=>{const k=V.sel,r=S.days[k],v=$('#note').value.trim().slice(0,1000);if(v===(r?.note||''))return;
+ const rec={...(r||{date:k}),note:v};if(!v)delete rec.note;
+ undo.push([[k,r?{...r}:null]]);if(undo.length>60)undo.shift();write(k,rec.worked===undefined&&!v?null:rec);
+ const cell=document.querySelector(`#grid [data-k="${k}"]`);if(cell){cell.classList.toggle('note',!!v);cell.setAttribute('aria-label',labelFor(k,S.days[k]))}
+ $('#bClear').disabled=!S.days[k];$('#bUndo').disabled=$('#bUndo2').disabled=false};
+$('#note').addEventListener('change',saveNote);$('#note').addEventListener('blur',saveNote);
 $('#amt').addEventListener('change',e=>{const k=V.sel,r=S.days[k];if(!r?.worked)return;const v=Math.max(0,+e.target.value||0);if(v!==+r.amount)put([[k,{...r,amount:v}]])});
 $('#amt').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 const setPaid=p=>{const k=V.sel,r=S.days[k];if(r?.worked&&!!r.paid!==p)put([[k,{...r,paid:p}]])};
@@ -341,7 +355,7 @@ $('#bCopy').onclick=async()=>{const txt=JSON.stringify({days:S.days,rate:S.rate,
  try{await navigator.clipboard.writeText(txt);$('#bkMsg').textContent='Copied. Paste it in Notes or send it to yourself to keep it safe.'}catch(e){ta.select();$('#bkMsg').textContent='Select the text above and copy it.'}};
 $('#bRestore').onclick=()=>{const ta=$('#bk');if(ta.hidden||!ta.value.trim()){ta.hidden=false;ta.value='';ta.focus();$('#bkMsg').textContent='Paste your backup text above, then press Restore from text again.';return}
  try{const j=JSON.parse(ta.value);if(!j||typeof j.days!=='object')throw 0;const ch=[];
-  for(const[k,r]of Object.entries(j.days))if(isDay(k)&&r&&typeof r==='object')ch.push([k,{date:k,worked:!!r.worked,amount:Math.max(0,+r.amount||0),paid:!!r.paid}]);
+  for(const[k,r]of Object.entries(j.days))if(isDay(k)&&r&&typeof r==='object'){const rec={date:k,amount:Math.max(0,+r.amount||0),paid:!!r.paid};if(typeof r.worked==='boolean')rec.worked=r.worked;if(typeof r.note==='string'&&r.note.trim())rec.note=r.note.trim().slice(0,1000);if(rec.worked!==undefined||rec.note)ch.push([k,rec])}
   if(j.rate)S.rate=String(+j.rate||RATE);if(j.cur)S.cur=String(j.cur).slice(0,6);saveSettings();put(ch);ta.value='';ta.hidden=true;$('#bkMsg').textContent=`Restored ${ch.length} ${ch.length===1?"day":"days"}. Undo puts it back.`}
  catch(e){$('#bkMsg').textContent='That text is not a Work days backup.'}};
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname)&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
@@ -349,7 +363,7 @@ try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.tes
 function route(){V.tab=location.hash==='#total'?'total':'month';render()}
 addEventListener('hashchange',route);
 
-addEventListener('claude:export',e=>e.detail.setRows('#grid',Object.values(S.days).sort((a,b)=>a.date<b.date?-1:1).map(d=>({Date:d.date,Worked:d.worked?'Yes':'No',Amount:d.worked?num(d.amount)+' '+S.cur:'',Paid:d.worked?(d.paid?'Yes':'Not yet'):''}))));
+addEventListener('claude:export',e=>e.detail.setRows('#grid',Object.values(S.days).sort((a,b)=>a.date<b.date?-1:1).map(d=>({Date:d.date,Worked:d.worked?'Yes':d.worked===false?'No':'',Amount:d.worked?num(d.amount)+' '+S.cur:'',Paid:d.worked?(d.paid?'Yes':'Not yet'):'',Note:d.note||''}))));
 
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({y:V.y,m:V.m,sel:V.sel}));
